@@ -481,6 +481,32 @@
                 return mat;
             }
             
+            static rotationX(angle) {
+                const mat = new Matrix4();
+                const c = Math.cos(angle);
+                const s = Math.sin(angle);
+                mat.elements = [
+                    1, 0, 0, 0,
+                    0, c, -s, 0,
+                    0, s, c, 0,
+                    0, 0, 0, 1
+                ];
+                return mat;
+            }
+            
+            static rotationZ(angle) {
+                const mat = new Matrix4();
+                const c = Math.cos(angle);
+                const s = Math.sin(angle);
+                mat.elements = [
+                    c, -s, 0, 0,
+                    s, c, 0, 0,
+                    0, 0, 1, 0,
+                    0, 0, 0, 1
+                ];
+                return mat;
+            }
+            
             static scaling(x, y, z) {
                 const mat = new Matrix4();
                 mat.elements = [
@@ -732,6 +758,8 @@
             }
             
             render(modelMatrix, viewMatrix, projectionMatrix, program) {
+                gl.useProgram(program);
+                
                 const posLoc = gl.getAttribLocation(program, 'aPosition');
                 const normLoc = gl.getAttribLocation(program, 'aNormal');
                 const texLoc = gl.getAttribLocation(program, 'aTexCoord');
