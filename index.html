@@ -1,0 +1,1699 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>制霸街区 - 3D街头格斗</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            overflow: hidden;
+            background: #000;
+            font-family: 'Microsoft YaHei', sans-serif;
+        }
+        
+        #gameCanvas {
+            display: block;
+            width: 100vw;
+            height: 100vh;
+        }
+        
+        #ui-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+        }
+        
+        .hud {
+            position: absolute;
+            pointer-events: auto;
+        }
+        
+        #player-health-container {
+            top: 20px;
+            left: 20px;
+        }
+        
+        .health-bar {
+            width: 250px;
+            height: 25px;
+            background: rgba(0, 0, 0, 0.7);
+            border: 2px solid #666;
+            border-radius: 5px;
+            overflow: hidden;
+            position: relative;
+        }
+        
+        .health-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #ff4444, #ff8800);
+            transition: width 0.2s ease;
+            position: absolute;
+            top: 0;
+            left: 0;
+        }
+        
+        .health-label {
+            position: absolute;
+            top: 50%;
+            left: 10px;
+            transform: translateY(-50%);
+            color: white;
+            font-weight: bold;
+            font-size: 12px;
+            text-shadow: 1px 1px 2px black;
+            z-index: 1;
+        }
+        
+        #combo-display {
+            top: 20px;
+            right: 20px;
+            text-align: right;
+        }
+        
+        #combo-count {
+            font-size: 48px;
+            font-weight: bold;
+            color: #ffcc00;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.8);
+            opacity: 0;
+            transition: opacity 0.1s;
+        }
+        
+        #combo-text {
+            font-size: 18px;
+            color: #ff6600;
+            text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.8);
+            opacity: 0;
+        }
+        
+        #controls-hint {
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            text-align: center;
+            color: rgba(255, 255, 255, 0.7);
+            font-size: 14px;
+            background: rgba(0, 0, 0, 0.5);
+            padding: 10px 20px;
+            border-radius: 5px;
+        }
+        
+        #controls-hint strong {
+            color: #ffcc00;
+        }
+        
+        #game-start {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            text-align: center;
+            color: white;
+            pointer-events: auto;
+            z-index: 100;
+        }
+        
+        #game-start h1 {
+            font-size: 64px;
+            margin-bottom: 20px;
+            text-shadow: 3px 3px 6px rgba(0, 0, 0, 0.8);
+            color: #ff6600;
+        }
+        
+        #start-btn {
+            padding: 15px 50px;
+            font-size: 24px;
+            background: linear-gradient(180deg, #ff6600, #cc4400);
+            border: none;
+            border-radius: 10px;
+            color: white;
+            cursor: pointer;
+            font-weight: bold;
+            text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.5);
+            transition: transform 0.1s, background 0.2s;
+        }
+        
+        #start-btn:hover {
+            background: linear-gradient(180deg, #ff8800, #ff6600);
+            transform: scale(1.05);
+        }
+        
+        #start-btn:active {
+            transform: scale(0.98);
+        }
+        
+        .damage-text {
+            position: absolute;
+            font-size: 24px;
+            font-weight: bold;
+            color: #ff4444;
+            text-shadow: 2px 2px 4px black;
+            pointer-events: none;
+            animation: floatUp 1s ease-out forwards;
+            z-index: 50;
+        }
+        
+        @keyframes floatUp {
+            0% {
+                opacity: 1;
+                transform: translateY(0) scale(1);
+            }
+            100% {
+                opacity: 0;
+                transform: translateY(-50px) scale(1.2);
+            }
+        }
+        
+        #action-indicator {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, 100px);
+            padding: 10px 30px;
+            background: rgba(0, 0, 0, 0.8);
+            border: 2px solid #ffcc00;
+            border-radius: 5px;
+            color: #ffcc00;
+            font-size: 18px;
+            font-weight: bold;
+            opacity: 0;
+            transition: opacity 0.2s;
+        }
+    </style>
+</head>
+<body>
+    <canvas id="gameCanvas"></canvas>
+    
+    <div id="ui-overlay">
+        <div id="game-start">
+            <h1>制霸街区</h1>
+            <p style="margin-bottom: 30px; font-size: 18px;">3D视角街头格斗动作游戏</p>
+            <button id="start-btn">开始游戏</button>
+        </div>
+        
+        <div class="hud" id="player-health-container">
+            <div class="health-label">生命值</div>
+            <div class="health-bar">
+                <div class="health-fill" id="player-health" style="width: 100%;"></div>
+            </div>
+        </div>
+        
+        <div class="hud" id="combo-display">
+            <div id="combo-count">0</div>
+            <div id="combo-text">连击!</div>
+        </div>
+        
+        <div id="controls-hint">
+            <strong>WASD</strong> 移动 | <strong>鼠标左键/J</strong> 轻攻击 | <strong>鼠标右键/K</strong> 重攻击 | 
+            <strong>空格</strong> 翻滚 | <strong>F</strong> 抓取 | 点击游戏区域锁定鼠标
+        </div>
+        
+        <div id="action-indicator"></div>
+    </div>
+
+    <script>
+        // ============================================
+        // 制霸街区 - 3D街头格斗游戏
+        // 核心玩法原型
+        // ============================================
+
+        // 游戏状态
+        const GameState = {
+            MENU: 'menu',
+            PLAYING: 'playing',
+            PAUSED: 'paused',
+            GAMEOVER: 'gameover'
+        };
+
+        let currentState = GameState.MENU;
+        let lastTime = 0;
+        let deltaTime = 0;
+
+        // WebGL上下文
+        const canvas = document.getElementById('gameCanvas');
+        const gl = canvas.getContext('webgl', { antialias: true });
+
+        if (!gl) {
+            alert('您的浏览器不支持WebGL！');
+        }
+
+        // 调整canvas大小
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            gl.viewport(0, 0, canvas.width, canvas.height);
+        }
+        resizeCanvas();
+        window.addEventListener('resize', resizeCanvas);
+
+        // ============================================
+        // WebGL着色器程序
+        // ============================================
+
+        // 顶点着色器 - 带光照
+        const vertexShaderSource = `
+            attribute vec3 aPosition;
+            attribute vec3 aNormal;
+            attribute vec2 aTexCoord;
+            
+            uniform mat4 uProjection;
+            uniform mat4 uView;
+            uniform mat4 uModel;
+            uniform mat3 uNormalMatrix;
+            
+            varying vec3 vNormal;
+            varying vec3 vPosition;
+            varying vec2 vTexCoord;
+            
+            void main() {
+                vec4 worldPos = uModel * vec4(aPosition, 1.0);
+                vPosition = worldPos.xyz;
+                vNormal = uNormalMatrix * aNormal;
+                vTexCoord = aTexCoord;
+                gl_Position = uProjection * uView * worldPos;
+            }
+        `;
+
+        // 片段着色器 - 带光照计算
+        const fragmentShaderSource = `
+            precision mediump float;
+            
+            uniform vec3 uColor;
+            uniform vec3 uLightPosition;
+            uniform vec3 uLightColor;
+            uniform vec3 uAmbientColor;
+            uniform float uShininess;
+            uniform float uLightIntensity;
+            
+            varying vec3 vNormal;
+            varying vec3 vPosition;
+            varying vec2 vTexCoord;
+            
+            void main() {
+                vec3 normal = normalize(vNormal);
+                vec3 lightDir = normalize(uLightPosition - vPosition);
+                
+                float diff = max(dot(normal, lightDir), 0.0);
+                vec3 diffuse = diff * uLightColor * uLightIntensity;
+                
+                vec3 viewDir = normalize(-vPosition);
+                vec3 reflectDir = reflect(-lightDir, normal);
+                float spec = pow(max(dot(viewDir, reflectDir), 0.0), uShininess);
+                vec3 specular = spec * uLightColor * 0.3;
+                
+                vec3 result = uAmbientColor + diffuse + specular;
+                gl_FragColor = vec4(result * uColor, 1.0);
+            }
+        `;
+
+        // 纯色着色器
+        const simpleVertexShader = `
+            attribute vec3 aPosition;
+            uniform mat4 uProjection;
+            uniform mat4 uView;
+            uniform mat4 uModel;
+            
+            void main() {
+                gl_Position = uProjection * uView * uModel * vec4(aPosition, 1.0);
+            }
+        `;
+
+        const simpleFragmentShader = `
+            precision mediump float;
+            uniform vec3 uColor;
+            
+            void main() {
+                gl_FragColor = vec4(uColor, 1.0);
+            }
+        `;
+
+        function createShader(gl, type, source) {
+            const shader = gl.createShader(type);
+            gl.shaderSource(shader, source);
+            gl.compileShader(shader);
+            if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+                console.error('着色器编译错误:', gl.getShaderInfoLog(shader));
+                gl.deleteShader(shader);
+                return null;
+            }
+            return shader;
+        }
+
+        function createProgram(gl, vertexShader, fragmentShader) {
+            const program = gl.createProgram();
+            gl.attachShader(program, vertexShader);
+            gl.attachShader(program, fragmentShader);
+            gl.linkProgram(program);
+            if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+                console.error('程序链接错误:', gl.getProgramInfoLog(program));
+                gl.deleteProgram(program);
+                return null;
+            }
+            return program;
+        }
+
+        const vertexShader = createShader(gl, gl.VERTEX_SHADER, vertexShaderSource);
+        const fragmentShader = createShader(gl, gl.FRAGMENT_SHADER, fragmentShaderSource);
+        const lightingProgram = createProgram(gl, vertexShader, fragmentShader);
+
+        const simpleVS = createShader(gl, gl.VERTEX_SHADER, simpleVertexShader);
+        const simpleFS = createShader(gl, gl.FRAGMENT_SHADER, simpleFragmentShader);
+        const simpleProgram = createProgram(gl, simpleVS, simpleFS);
+
+        // ============================================
+        // 数学工具函数
+        // ============================================
+
+        class Vector3 {
+            constructor(x = 0, y = 0, z = 0) {
+                this.x = x;
+                this.y = y;
+                this.z = z;
+            }
+            
+            add(v) {
+                return new Vector3(this.x + v.x, this.y + v.y, this.z + v.z);
+            }
+            
+            sub(v) {
+                return new Vector3(this.x - v.x, this.y - v.y, this.z - v.z);
+            }
+            
+            mul(s) {
+                return new Vector3(this.x * s, this.y * s, this.z * s);
+            }
+            
+            dot(v) {
+                return this.x * v.x + this.y * v.y + this.z * v.z;
+            }
+            
+            cross(v) {
+                return new Vector3(
+                    this.y * v.z - this.z * v.y,
+                    this.z * v.x - this.x * v.z,
+                    this.x * v.y - this.y * v.x
+                );
+            }
+            
+            length() {
+                return Math.sqrt(this.x * this.x + this.y * this.y + this.z * this.z);
+            }
+            
+            normalize() {
+                const len = this.length();
+                if (len === 0) return new Vector3();
+                return new Vector3(this.x / len, this.y / len, this.z / len);
+            }
+            
+            clone() {
+                return new Vector3(this.x, this.y, this.z);
+            }
+        }
+
+        class Matrix4 {
+            constructor() {
+                this.elements = [
+                    1, 0, 0, 0,
+                    0, 1, 0, 0,
+                    0, 0, 1, 0,
+                    0, 0, 0, 1
+                ];
+            }
+            
+            static perspective(fov, aspect, near, far) {
+                const mat = new Matrix4();
+                const f = 1.0 / Math.tan(fov / 2);
+                const nf = 1 / (near - far);
+                mat.elements = [
+                    f / aspect, 0, 0, 0,
+                    0, f, 0, 0,
+                    0, 0, (far + near) * nf, -1,
+                    0, 0, 2 * far * near * nf, 0
+                ];
+                return mat;
+            }
+            
+            static lookAt(eye, target, up) {
+                const mat = new Matrix4();
+                const z = eye.sub(target).normalize();
+                const x = up.cross(z).normalize();
+                const y = z.cross(x);
+                
+                mat.elements = [
+                    x.x, y.x, z.x, 0,
+                    x.y, y.y, z.y, 0,
+                    x.z, y.z, z.z, 0,
+                    -x.dot(eye), -y.dot(eye), -z.dot(eye), 1
+                ];
+                return mat;
+            }
+            
+            static translation(x, y, z) {
+                const mat = new Matrix4();
+                mat.elements = [
+                    1, 0, 0, 0,
+                    0, 1, 0, 0,
+                    0, 0, 1, 0,
+                    x, y, z, 1
+                ];
+                return mat;
+            }
+            
+            static rotationY(angle) {
+                const mat = new Matrix4();
+                const c = Math.cos(angle);
+                const s = Math.sin(angle);
+                mat.elements = [
+                    c, 0, s, 0,
+                    0, 1, 0, 0,
+                    -s, 0, c, 0,
+                    0, 0, 0, 1
+                ];
+                return mat;
+            }
+            
+            static rotationX(angle) {
+                const mat = new Matrix4();
+                const c = Math.cos(angle);
+                const s = Math.sin(angle);
+                mat.elements = [
+                    1, 0, 0, 0,
+                    0, c, -s, 0,
+                    0, s, c, 0,
+                    0, 0, 0, 1
+                ];
+                return mat;
+            }
+            
+            static rotationZ(angle) {
+                const mat = new Matrix4();
+                const c = Math.cos(angle);
+                const s = Math.sin(angle);
+                mat.elements = [
+                    c, -s, 0, 0,
+                    s, c, 0, 0,
+                    0, 0, 1, 0,
+                    0, 0, 0, 1
+                ];
+                return mat;
+            }
+            
+            static scaling(x, y, z) {
+                const mat = new Matrix4();
+                mat.elements = [
+                    x, 0, 0, 0,
+                    0, y, 0, 0,
+                    0, 0, z, 0,
+                    0, 0, 0, 1
+                ];
+                return mat;
+            }
+            
+            multiply(other) {
+                const result = new Matrix4();
+                const a = this.elements;
+                const b = other.elements;
+                const r = result.elements;
+                
+                for (let i = 0; i < 4; i++) {
+                    for (let j = 0; j < 4; j++) {
+                        r[j * 4 + i] = 
+                            a[i] * b[j * 4] +
+                            a[4 + i] * b[j * 4 + 1] +
+                            a[8 + i] * b[j * 4 + 2] +
+                            a[12 + i] * b[j * 4 + 3];
+                    }
+                }
+                return result;
+            }
+            
+            normalMatrix() {
+                const m = this.elements;
+                return [
+                    m[0], m[1], m[2],
+                    m[4], m[5], m[6],
+                    m[8], m[9], m[10]
+                ];
+            }
+        }
+
+        // ============================================
+        // 3D几何体生成
+        // ============================================
+
+        function createCube(size = 1) {
+            const s = size / 2;
+            const positions = [
+                -s, -s, s,  s, -s, s,  s, s, s,  -s, s, s,
+                -s, -s, -s,  -s, s, -s,  s, s, -s,  s, -s, -s,
+                -s, s, -s,  -s, s, s,  s, s, s,  s, s, -s,
+                -s, -s, -s,  s, -s, -s,  s, -s, s,  -s, -s, s,
+                s, -s, -s,  s, s, -s,  s, s, s,  s, -s, s,
+                -s, -s, -s,  -s, -s, s,  -s, s, s,  -s, s, -s,
+            ];
+            
+            const normals = [
+                0, 0, 1,  0, 0, 1,  0, 0, 1,  0, 0, 1,
+                0, 0, -1,  0, 0, -1,  0, 0, -1,  0, 0, -1,
+                0, 1, 0,  0, 1, 0,  0, 1, 0,  0, 1, 0,
+                0, -1, 0,  0, -1, 0,  0, -1, 0,  0, -1, 0,
+                1, 0, 0,  1, 0, 0,  1, 0, 0,  1, 0, 0,
+                -1, 0, 0,  -1, 0, 0,  -1, 0, 0,  -1, 0, 0,
+            ];
+            
+            const texCoords = [
+                0, 0,  1, 0,  1, 1,  0, 1,
+                0, 0,  1, 0,  1, 1,  0, 1,
+                0, 0,  1, 0,  1, 1,  0, 1,
+                0, 0,  1, 0,  1, 1,  0, 1,
+                0, 0,  1, 0,  1, 1,  0, 1,
+                0, 0,  1, 0,  1, 1,  0, 1,
+            ];
+            
+            const indices = [
+                0, 1, 2,  0, 2, 3,
+                4, 5, 6,  4, 6, 7,
+                8, 9, 10,  8, 10, 11,
+                12, 13, 14,  12, 14, 15,
+                16, 17, 18,  16, 18, 19,
+                20, 21, 22,  20, 22, 23,
+            ];
+            
+            return { positions, normals, texCoords, indices };
+        }
+
+        function createCylinder(radiusTop = 1, radiusBottom = 1, height = 1, segments = 16) {
+            const positions = [];
+            const normals = [];
+            const texCoords = [];
+            const indices = [];
+            
+            const halfHeight = height / 2;
+            
+            for (let i = 0; i <= segments; i++) {
+                const theta = (i / segments) * Math.PI * 2;
+                const cosT = Math.cos(theta);
+                const sinT = Math.sin(theta);
+                
+                positions.push(radiusBottom * cosT, -halfHeight, radiusBottom * sinT);
+                normals.push(cosT, 0, sinT);
+                texCoords.push(i / segments, 0);
+                
+                positions.push(radiusTop * cosT, halfHeight, radiusTop * sinT);
+                normals.push(cosT, 0, sinT);
+                texCoords.push(i / segments, 1);
+            }
+            
+            for (let i = 0; i < segments; i++) {
+                const a = i * 2;
+                const b = a + 1;
+                const c = a + 2;
+                const d = a + 3;
+                indices.push(a, c, b,  b, c, d);
+            }
+            
+            const bottomCenterIndex = positions.length / 3;
+            positions.push(0, -halfHeight, 0);
+            normals.push(0, -1, 0);
+            texCoords.push(0.5, 0.5);
+            
+            for (let i = 0; i <= segments; i++) {
+                const theta = (i / segments) * Math.PI * 2;
+                positions.push(radiusBottom * Math.cos(theta), -halfHeight, radiusBottom * Math.sin(theta));
+                normals.push(0, -1, 0);
+                texCoords.push(0.5 + Math.cos(theta) * 0.5, 0.5 + Math.sin(theta) * 0.5);
+            }
+            
+            for (let i = 0; i < segments; i++) {
+                indices.push(bottomCenterIndex, bottomCenterIndex + 1 + i, bottomCenterIndex + 2 + i);
+            }
+            
+            const topCenterIndex = positions.length / 3;
+            positions.push(0, halfHeight, 0);
+            normals.push(0, 1, 0);
+            texCoords.push(0.5, 0.5);
+            
+            for (let i = 0; i <= segments; i++) {
+                const theta = (i / segments) * Math.PI * 2;
+                positions.push(radiusTop * Math.cos(theta), halfHeight, radiusTop * Math.sin(theta));
+                normals.push(0, 1, 0);
+                texCoords.push(0.5 + Math.cos(theta) * 0.5, 0.5 + Math.sin(theta) * 0.5);
+            }
+            
+            for (let i = 0; i < segments; i++) {
+                indices.push(topCenterIndex, topCenterIndex + 2 + i, topCenterIndex + 1 + i);
+            }
+            
+            return { positions, normals, texCoords, indices };
+        }
+
+        function createSphere(radius = 1, widthSegments = 16, heightSegments = 16) {
+            const positions = [];
+            const normals = [];
+            const texCoords = [];
+            const indices = [];
+            
+            for (let y = 0; y <= heightSegments; y++) {
+                const v = y / heightSegments;
+                const phi = v * Math.PI;
+                
+                for (let x = 0; x <= widthSegments; x++) {
+                    const u = x / widthSegments;
+                    const theta = u * Math.PI * 2;
+                    
+                    const sinPhi = Math.sin(phi);
+                    const cosPhi = Math.cos(phi);
+                    const sinTheta = Math.sin(theta);
+                    const cosTheta = Math.cos(theta);
+                    
+                    const nx = cosTheta * sinPhi;
+                    const ny = cosPhi;
+                    const nz = sinTheta * sinPhi;
+                    
+                    positions.push(radius * nx, radius * ny, radius * nz);
+                    normals.push(nx, ny, nz);
+                    texCoords.push(u, v);
+                }
+            }
+            
+            for (let y = 0; y < heightSegments; y++) {
+                for (let x = 0; x < widthSegments; x++) {
+                    const a = y * (widthSegments + 1) + x;
+                    const b = a + widthSegments + 1;
+                    indices.push(a, b, a + 1,  b, b + 1, a + 1);
+                }
+            }
+            
+            return { positions, normals, texCoords, indices };
+        }
+
+        function createPlane(width = 10, depth = 10, segmentsW = 1, segmentsD = 1) {
+            const positions = [];
+            const normals = [];
+            const texCoords = [];
+            const indices = [];
+            
+            const halfW = width / 2;
+            const halfD = depth / 2;
+            
+            for (let z = 0; z <= segmentsD; z++) {
+                const v = z / segmentsD;
+                const zPos = v * depth - halfD;
+                
+                for (let x = 0; x <= segmentsW; x++) {
+                    const u = x / segmentsW;
+                    const xPos = u * width - halfW;
+                    
+                    positions.push(xPos, 0, zPos);
+                    normals.push(0, 1, 0);
+                    texCoords.push(u, v);
+                }
+            }
+            
+            for (let z = 0; z < segmentsD; z++) {
+                for (let x = 0; x < segmentsW; x++) {
+                    const a = z * (segmentsW + 1) + x;
+                    const b = a + segmentsW + 1;
+                    indices.push(a, b, a + 1,  b, b + 1, a + 1);
+                }
+            }
+            
+            return { positions, normals, texCoords, indices };
+        }
+
+        // ============================================
+        // WebGL缓冲区管理
+        // ============================================
+
+        class Mesh {
+            constructor(geometry, color = [0.8, 0.8, 0.8]) {
+                this.positionBuffer = gl.createBuffer();
+                this.normalBuffer = gl.createBuffer();
+                this.texCoordBuffer = gl.createBuffer();
+                this.indexBuffer = gl.createBuffer();
+                
+                gl.bindBuffer(gl.ARRAY_BUFFER, this.positionBuffer);
+                gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(geometry.positions), gl.STATIC_DRAW);
+                
+                gl.bindBuffer(gl.ARRAY_BUFFER, this.normalBuffer);
+                gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(geometry.normals), gl.STATIC_DRAW);
+                
+                gl.bindBuffer(gl.ARRAY_BUFFER, this.texCoordBuffer);
+                gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(geometry.texCoords), gl.STATIC_DRAW);
+                
+                gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.indexBuffer);
+                gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(geometry.indices), gl.STATIC_DRAW);
+                
+                this.indexCount = geometry.indices.length;
+                this.color = color;
+            }
+            
+            render(modelMatrix, viewMatrix, projectionMatrix, program) {
+                gl.useProgram(program);
+                
+                const posLoc = gl.getAttribLocation(program, 'aPosition');
+                const normLoc = gl.getAttribLocation(program, 'aNormal');
+                const texLoc = gl.getAttribLocation(program, 'aTexCoord');
+                
+                gl.bindBuffer(gl.ARRAY_BUFFER, this.positionBuffer);
+                gl.enableVertexAttribArray(posLoc);
+                gl.vertexAttribPointer(posLoc, 3, gl.FLOAT, false, 0, 0);
+                
+                gl.bindBuffer(gl.ARRAY_BUFFER, this.normalBuffer);
+                gl.enableVertexAttribArray(normLoc);
+                gl.vertexAttribPointer(normLoc, 3, gl.FLOAT, false, 0, 0);
+                
+                if (texLoc >= 0) {
+                    gl.bindBuffer(gl.ARRAY_BUFFER, this.texCoordBuffer);
+                    gl.enableVertexAttribArray(texLoc);
+                    gl.vertexAttribPointer(texLoc, 2, gl.FLOAT, false, 0, 0);
+                }
+                
+                gl.uniformMatrix4fv(gl.getUniformLocation(program, 'uProjection'), false, projectionMatrix.elements);
+                gl.uniformMatrix4fv(gl.getUniformLocation(program, 'uView'), false, viewMatrix.elements);
+                gl.uniformMatrix4fv(gl.getUniformLocation(program, 'uModel'), false, modelMatrix.elements);
+                
+                if (program === lightingProgram) {
+                    gl.uniformMatrix3fv(gl.getUniformLocation(program, 'uNormalMatrix'), false, modelMatrix.normalMatrix());
+                    gl.uniform3fv(gl.getUniformLocation(program, 'uColor'), this.color);
+                    gl.uniform3fv(gl.getUniformLocation(program, 'uLightPosition'), light.position);
+                    gl.uniform3fv(gl.getUniformLocation(program, 'uLightColor'), light.color);
+                    gl.uniform3fv(gl.getUniformLocation(program, 'uAmbientColor'), light.ambient);
+                    gl.uniform1f(gl.getUniformLocation(program, 'uShininess'), material.shininess);
+                    gl.uniform1f(gl.getUniformLocation(program, 'uLightIntensity'), light.intensity);
+                } else if (program === simpleProgram) {
+                    gl.uniform3fv(gl.getUniformLocation(program, 'uColor'), this.color);
+                }
+                
+                gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.indexBuffer);
+                gl.drawElements(gl.TRIANGLES, this.indexCount, gl.UNSIGNED_SHORT, 0);
+            }
+        }
+
+        // ============================================
+        // 游戏对象和场景
+        // ============================================
+
+        class GameObject {
+            constructor() {
+                this.position = new Vector3();
+                this.rotation = 0;
+                this.scale = new Vector3(1, 1, 1);
+                this.velocity = new Vector3();
+                this.mesh = null;
+                this.colliderRadius = 0.5;
+            }
+            
+            getModelMatrix() {
+                return Matrix4.translation(this.position.x, this.position.y, this.position.z)
+                    .multiply(Matrix4.rotationY(this.rotation))
+                    .multiply(Matrix4.scaling(this.scale.x, this.scale.y, this.scale.z));
+            }
+            
+            render(viewMatrix, projectionMatrix) {
+                if (this.mesh) {
+                    gl.useProgram(lightingProgram);
+                    this.mesh.render(this.getModelMatrix(), viewMatrix, projectionMatrix, lightingProgram);
+                }
+            }
+        }
+
+        class Player extends GameObject {
+            constructor() {
+                super();
+                this.health = 100;
+                this.maxHealth = 100;
+                this.moveSpeed = 8;
+                this.rotationSpeed = 3;
+                this.isAttacking = false;
+                this.attackTimer = 0;
+                this.attackType = null;
+                this.isBlocking = false;
+                this.isDodging = false;
+                this.dodgeTimer = 0;
+                this.dodgeDirection = new Vector3();
+                this.dodgeSpeed = 15;
+                this.isGrabbing = false;
+                this.comboCount = 0;
+                this.comboTimer = 0;
+                this.comboWindow = 0.5;
+                this.lastAttackTime = 0;
+                this.attackCooldown = 0;
+                this.invulnerable = false;
+                this.invulnerableTimer = 0;
+                this.animationState = 'idle';
+                this.animationTimer = 0;
+                
+                this.createMeshes();
+            }
+            
+            createMeshes() {
+                const bodyGeo = createCube(0.6);
+                this.bodyMesh = new Mesh(bodyGeo, [0.9, 0.2, 0.2]);
+                
+                const headGeo = createSphere(0.3, 12, 12);
+                this.headMesh = new Mesh(headGeo, [0.95, 0.8, 0.6]);
+                
+                const armGeo = createCylinder(0.08, 0.08, 0.6, 8);
+                this.leftArmMesh = new Mesh(armGeo, [0.95, 0.8, 0.6]);
+                this.rightArmMesh = new Mesh(armGeo, [0.95, 0.8, 0.6]);
+                
+                const legGeo = createCylinder(0.1, 0.1, 0.7, 8);
+                this.leftLegMesh = new Mesh(legGeo, [0.3, 0.3, 0.5]);
+                this.rightLegMesh = new Mesh(legGeo, [0.3, 0.3, 0.5]);
+            }
+            
+            update(dt, input) {
+                if (this.isDodging) {
+                    this.dodgeTimer -= dt;
+                    this.position = this.position.add(this.dodgeDirection.mul(this.dodgeSpeed * dt));
+                    
+                    if (this.dodgeTimer <= 0) {
+                        this.isDodging = false;
+                        this.invulnerable = false;
+                        this.animationState = 'idle';
+                    }
+                    return;
+                }
+                
+                if (this.invulnerable) {
+                    this.invulnerableTimer -= dt;
+                    if (this.invulnerableTimer <= 0) {
+                        this.invulnerable = false;
+                    }
+                }
+                
+                if (this.isAttacking) {
+                    this.attackTimer -= dt;
+                    if (this.attackTimer <= 0) {
+                        this.isAttacking = false;
+                        this.attackType = null;
+                        this.animationState = 'idle';
+                    }
+                    return;
+                }
+                
+                if (this.attackCooldown > 0) {
+                    this.attackCooldown -= dt;
+                }
+                
+                if (this.comboCount > 0) {
+                    this.comboTimer -= dt;
+                    if (this.comboTimer <= 0) {
+                        this.comboCount = 0;
+                        updateComboDisplay(0);
+                    }
+                }
+                
+                let moveX = 0;
+                let moveZ = 0;
+                
+                if (input.keys['w'] || input.keys['W']) moveZ = -1;
+                if (input.keys['s'] || input.keys['S']) moveZ = 1;
+                if (input.keys['a'] || input.keys['A']) moveX = -1;
+                if (input.keys['d'] || input.keys['D']) moveX = 1;
+                
+                if (input.mouseDeltaX !== 0) {
+                    this.rotation -= input.mouseDeltaX * 0.003;
+                }
+                
+                if (moveX !== 0 || moveZ !== 0) {
+                    const forward = new Vector3(
+                        Math.sin(this.rotation),
+                        0,
+                        Math.cos(this.rotation)
+                    );
+                    const right = new Vector3(
+                        Math.cos(this.rotation),
+                        0,
+                        -Math.sin(this.rotation)
+                    );
+                    
+                    const moveDir = forward.mul(moveZ).add(right.mul(moveX)).normalize();
+                    this.position = this.position.add(moveDir.mul(this.moveSpeed * dt));
+                    this.animationState = 'walk';
+                } else {
+                    if (!this.isAttacking) {
+                        this.animationState = 'idle';
+                    }
+                }
+                
+                if (input.keys[' '] && (moveX !== 0 || moveZ !== 0) && !this.isDodging) {
+                    this.startDodge(moveX, moveZ);
+                }
+                
+                if ((input.keys['j'] || input.keys['J'] || input.mouseButtons[0]) && this.attackCooldown <= 0) {
+                    this.lightAttack();
+                }
+                
+                if ((input.keys['k'] || input.keys['K'] || input.mouseButtons[2]) && this.attackCooldown <= 0) {
+                    this.heavyAttack();
+                }
+                
+                if ((input.keys['f'] || input.keys['F']) && this.attackCooldown <= 0) {
+                    this.grab();
+                }
+                
+                this.animationTimer += dt;
+            }
+            
+            startDodge(x, z) {
+                this.isDodging = true;
+                this.dodgeTimer = 0.3;
+                this.invulnerable = true;
+                this.invulnerableTimer = 0.3;
+                this.animationState = 'dodge';
+                
+                const forward = new Vector3(Math.sin(this.rotation), 0, Math.cos(this.rotation));
+                const right = new Vector3(Math.cos(this.rotation), 0, -Math.sin(this.rotation));
+                this.dodgeDirection = forward.mul(z).add(right.mul(x)).normalize();
+                
+                showActionIndicator('翻滚!');
+            }
+            
+            lightAttack() {
+                this.isAttacking = true;
+                this.attackType = 'light';
+                this.attackTimer = 0.3;
+                this.attackCooldown = 0.2;
+                this.animationState = 'attack_light';
+                
+                const now = performance.now() / 1000;
+                if (now - this.lastAttackTime < this.comboWindow) {
+                    this.comboCount++;
+                } else {
+                    this.comboCount = 1;
+                }
+                this.lastAttackTime = now;
+                this.comboTimer = this.comboWindow;
+                
+                updateComboDisplay(this.comboCount);
+                showActionIndicator('轻攻击!');
+                
+                this.checkAttackHit(15 + this.comboCount * 2, 1.5);
+            }
+            
+            heavyAttack() {
+                this.isAttacking = true;
+                this.attackType = 'heavy';
+                this.attackTimer = 0.5;
+                this.attackCooldown = 0.4;
+                this.animationState = 'attack_heavy';
+                
+                this.comboCount = 0;
+                updateComboDisplay(0);
+                showActionIndicator('重攻击!');
+                
+                this.checkAttackHit(30, 2);
+            }
+            
+            grab() {
+                this.isAttacking = true;
+                this.attackType = 'grab';
+                this.attackTimer = 0.4;
+                this.attackCooldown = 0.3;
+                this.animationState = 'grab';
+                
+                showActionIndicator('抓取!');
+                this.checkAttackHit(20, 1.2, true);
+            }
+            
+            checkAttackHit(damage, range, isGrab = false) {
+                const attackDir = new Vector3(
+                    Math.sin(this.rotation),
+                    0,
+                    Math.cos(this.rotation)
+                );
+                
+                for (const enemy of enemies) {
+                    const toEnemy = enemy.position.sub(this.position);
+                    const dist = toEnemy.length();
+                    
+                    if (dist < range + enemy.colliderRadius) {
+                        const dot = attackDir.dot(toEnemy.normalize());
+                        if (dot > 0.5 || isGrab) {
+                            enemy.takeDamage(damage, attackDir);
+                            showDamageText(enemy.position, damage);
+                            screenShake(0.1, 5);
+                        }
+                    }
+                }
+            }
+            
+            takeDamage(damage) {
+                if (this.invulnerable) return;
+                
+                this.health -= damage;
+                this.invulnerable = true;
+                this.invulnerableTimer = 0.5;
+                this.comboCount = 0;
+                updateComboDisplay(0);
+                
+                updateHealthBar(this.health, this.maxHealth);
+                screenShake(0.15, 8);
+                
+                if (this.health <= 0) {
+                    this.health = 0;
+                    gameOver();
+                }
+            }
+            
+            render(viewMatrix, projectionMatrix) {
+                const baseModel = Matrix4.translation(this.position.x, this.position.y, this.position.z)
+                    .multiply(Matrix4.rotationY(this.rotation));
+                
+                let bodyOffset = 0;
+                let armRotation = 0;
+                let headBob = 0;
+                
+                if (this.animationState === 'walk') {
+                    bodyOffset = Math.sin(this.animationTimer * 10) * 0.02;
+                    headBob = Math.sin(this.animationTimer * 10) * 0.01;
+                    armRotation = Math.sin(this.animationTimer * 10) * 0.3;
+                }
+                
+                if (this.animationState === 'attack_light') {
+                    armRotation = -0.8 + (1 - this.attackTimer / 0.3) * 1.6;
+                }
+                
+                if (this.animationState === 'attack_heavy') {
+                    armRotation = -1.2 + (1 - this.attackTimer / 0.5) * 2.4;
+                }
+                
+                const bodyMatrix = baseModel
+                    .multiply(Matrix4.translation(0, 0.8 + bodyOffset, 0))
+                    .multiply(Matrix4.scaling(1, 1.2, 0.6));
+                this.bodyMesh.render(bodyMatrix, viewMatrix, projectionMatrix, lightingProgram);
+                
+                const headMatrix = baseModel
+                    .multiply(Matrix4.translation(0, 1.4 + headBob, 0));
+                this.headMesh.render(headMatrix, viewMatrix, projectionMatrix, lightingProgram);
+                
+                const leftArmMatrix = baseModel
+                    .multiply(Matrix4.translation(-0.4, 0.9, 0))
+                    .multiply(Matrix4.rotationY(0.2))
+                    .multiply(Matrix4.rotationX(armRotation))
+                    .multiply(Matrix4.translation(0, -0.3, 0));
+                this.leftArmMesh.render(leftArmMatrix, viewMatrix, projectionMatrix, lightingProgram);
+                
+                const rightArmMatrix = baseModel
+                    .multiply(Matrix4.translation(0.4, 0.9, 0))
+                    .multiply(Matrix4.rotationY(-0.2))
+                    .multiply(Matrix4.rotationX(-armRotation))
+                    .multiply(Matrix4.translation(0, -0.3, 0));
+                this.rightArmMesh.render(rightArmMatrix, viewMatrix, projectionMatrix, lightingProgram);
+                
+                const legBob = Math.sin(this.animationTimer * 10) * 0.2;
+                const leftLegMatrix = baseModel
+                    .multiply(Matrix4.translation(-0.15, 0.1, 0))
+                    .multiply(Matrix4.rotationX(legBob))
+                    .multiply(Matrix4.translation(0, -0.35, 0));
+                this.leftLegMesh.render(leftLegMatrix, viewMatrix, projectionMatrix, lightingProgram);
+                
+                const rightLegMatrix = baseModel
+                    .multiply(Matrix4.translation(0.15, 0.1, 0))
+                    .multiply(Matrix4.rotationX(-legBob))
+                    .multiply(Matrix4.translation(0, -0.35, 0));
+                this.rightLegMesh.render(rightLegMatrix, viewMatrix, projectionMatrix, lightingProgram);
+            }
+        }
+
+        class Enemy extends GameObject {
+            constructor(x, z) {
+                super();
+                this.position = new Vector3(x, 0, z);
+                this.health = 50;
+                this.maxHealth = 50;
+                this.moveSpeed = 4;
+                this.isAttacking = false;
+                this.attackTimer = 0;
+                this.attackCooldown = 0;
+                this.stunned = false;
+                this.stunTimer = 0;
+                this.knockback = new Vector3();
+                this.animationState = 'idle';
+                this.animationTimer = 0;
+                this.state = 'idle';
+                this.stateTimer = 0;
+                this.colliderRadius = 0.5;
+                
+                this.createMeshes();
+            }
+            
+            createMeshes() {
+                const bodyGeo = createCube(0.6);
+                this.bodyMesh = new Mesh(bodyGeo, [0.3, 0.6, 0.3]);
+                
+                const headGeo = createSphere(0.3, 12, 12);
+                this.headMesh = new Mesh(headGeo, [0.7, 0.6, 0.5]);
+                
+                const armGeo = createCylinder(0.08, 0.08, 0.6, 8);
+                this.leftArmMesh = new Mesh(armGeo, [0.7, 0.6, 0.5]);
+                this.rightArmMesh = new Mesh(armGeo, [0.7, 0.6, 0.5]);
+                
+                const legGeo = createCylinder(0.1, 0.1, 0.7, 8);
+                this.leftLegMesh = new Mesh(legGeo, [0.2, 0.2, 0.2]);
+                this.rightLegMesh = new Mesh(legGeo, [0.2, 0.2, 0.2]);
+            }
+            
+            update(dt) {
+                if (this.knockback.length() > 0.01) {
+                    this.position = this.position.add(this.knockback.mul(dt * 10));
+                    this.knockback = this.knockback.mul(0.9);
+                    return;
+                }
+                
+                if (this.stunned) {
+                    this.stunTimer -= dt;
+                    if (this.stunTimer <= 0) {
+                        this.stunned = false;
+                    }
+                    return;
+                }
+                
+                if (this.attackCooldown > 0) {
+                    this.attackCooldown -= dt;
+                }
+                
+                if (this.isAttacking) {
+                    this.attackTimer -= dt;
+                    if (this.attackTimer <= 0) {
+                        this.isAttacking = false;
+                    }
+                    return;
+                }
+                
+                const toPlayer = player.position.sub(this.position);
+                const dist = toPlayer.length();
+                
+                if (dist > 10) {
+                    this.state = 'idle';
+                } else if (dist > 2) {
+                    this.state = 'chase';
+                    const moveDir = toPlayer.normalize();
+                    this.position = this.position.add(moveDir.mul(this.moveSpeed * dt));
+                    this.rotation = Math.atan2(moveDir.x, moveDir.z);
+                    this.animationState = 'walk';
+                } else {
+                    if (this.attackCooldown <= 0) {
+                        this.attack(toPlayer.normalize());
+                    }
+                    this.rotation = Math.atan2(toPlayer.x, toPlayer.z);
+                }
+                
+                this.animationTimer += dt;
+            }
+            
+            attack(direction) {
+                this.isAttacking = true;
+                this.attackTimer = 0.4;
+                this.attackCooldown = 1.5;
+                this.animationState = 'attack';
+                
+                const dist = player.position.sub(this.position).length();
+                if (dist < 2.5) {
+                    player.takeDamage(10);
+                }
+            }
+            
+            takeDamage(damage, knockbackDir) {
+                this.health -= damage;
+                this.stunned = true;
+                this.stunTimer = 0.2;
+                this.knockback = knockbackDir.mul(0.5);
+                
+                if (this.health <= 0) {
+                    this.health = 0;
+                    this.die();
+                }
+            }
+            
+            die() {
+                const index = enemies.indexOf(this);
+                if (index > -1) {
+                    enemies.splice(index, 1);
+                }
+                score += 100;
+            }
+            
+            render(viewMatrix, projectionMatrix) {
+                const baseModel = Matrix4.translation(this.position.x, this.position.y, this.position.z)
+                    .multiply(Matrix4.rotationY(this.rotation));
+                
+                let bodyOffset = 0;
+                let armRotation = 0;
+                
+                if (this.animationState === 'walk') {
+                    bodyOffset = Math.sin(this.animationTimer * 8) * 0.02;
+                    armRotation = Math.sin(this.animationTimer * 8) * 0.3;
+                }
+                
+                if (this.animationState === 'attack') {
+                    armRotation = -0.8 + (1 - this.attackTimer / 0.4) * 1.6;
+                }
+                
+                const bodyMatrix = baseModel
+                    .multiply(Matrix4.translation(0, 0.8 + bodyOffset, 0))
+                    .multiply(Matrix4.scaling(1, 1.2, 0.6));
+                this.bodyMesh.render(bodyMatrix, viewMatrix, projectionMatrix, lightingProgram);
+                
+                const headMatrix = baseModel
+                    .multiply(Matrix4.translation(0, 1.4, 0));
+                this.headMesh.render(headMatrix, viewMatrix, projectionMatrix, lightingProgram);
+                
+                const leftArmMatrix = baseModel
+                    .multiply(Matrix4.translation(-0.4, 0.9, 0))
+                    .multiply(Matrix4.rotationX(armRotation))
+                    .multiply(Matrix4.translation(0, -0.3, 0));
+                this.leftArmMesh.render(leftArmMatrix, viewMatrix, projectionMatrix, lightingProgram);
+                
+                const rightArmMatrix = baseModel
+                    .multiply(Matrix4.translation(0.4, 0.9, 0))
+                    .multiply(Matrix4.rotationX(-armRotation))
+                    .multiply(Matrix4.translation(0, -0.3, 0));
+                this.rightArmMesh.render(rightArmMatrix, viewMatrix, projectionMatrix, lightingProgram);
+                
+                const legBob = Math.sin(this.animationTimer * 8) * 0.2;
+                const leftLegMatrix = baseModel
+                    .multiply(Matrix4.translation(-0.15, 0.1, 0))
+                    .multiply(Matrix4.rotationX(legBob))
+                    .multiply(Matrix4.translation(0, -0.35, 0));
+                this.leftLegMesh.render(leftLegMatrix, viewMatrix, projectionMatrix, lightingProgram);
+                
+                const rightLegMatrix = baseModel
+                    .multiply(Matrix4.translation(0.15, 0.1, 0))
+                    .multiply(Matrix4.rotationX(-legBob))
+                    .multiply(Matrix4.translation(0, -0.35, 0));
+                this.rightLegMesh.render(rightLegMatrix, viewMatrix, projectionMatrix, lightingProgram);
+            }
+        }
+
+        class Building extends GameObject {
+            constructor(x, z, width, height, depth, color) {
+                super();
+                this.position = new Vector3(x, 0, z);
+                this.width = width;
+                this.height = height;
+                this.depth = depth;
+                
+                const bodyGeo = createCube(1);
+                this.mesh = new Mesh(bodyGeo, color);
+                this.scale = new Vector3(width, height, depth);
+                this.position.y = height / 2;
+                
+                this.createWindows();
+            }
+            
+            createWindows() {
+                this.windows = [];
+                const windowGeo = createCube(1);
+                
+                const windowW = 0.4;
+                const windowH = 0.5;
+                const windowD = 0.05;
+                
+                for (let floor = 1; floor < Math.floor(this.height / 1.5); floor++) {
+                    for (let col = 0; col < Math.floor(this.width / 1.5); col++) {
+                        const windowMesh = new Mesh(windowGeo, [0.2, 0.3, 0.4]);
+                        this.windows.push({
+                            mesh: windowMesh,
+                            offset: new Vector3(
+                                (col - Math.floor(this.width / 3)) * 1.5,
+                                floor * 1.5,
+                                this.depth / 2 + 0.01
+                            ),
+                            scale: new Vector3(windowW, windowH, windowD)
+                        });
+                    }
+                }
+            }
+            
+            render(viewMatrix, projectionMatrix) {
+                super.render(viewMatrix, projectionMatrix);
+                
+                for (const win of this.windows) {
+                    const winModel = this.getModelMatrix()
+                        .multiply(Matrix4.translation(win.offset.x, win.offset.y, win.offset.z))
+                        .multiply(Matrix4.scaling(win.scale.x, win.scale.y, win.scale.z));
+                    win.mesh.render(winModel, viewMatrix, projectionMatrix, lightingProgram);
+                }
+            }
+        }
+
+        let player;
+        let enemies = [];
+        let buildings = [];
+        let score = 0;
+        let groundMesh;
+        let cameraTarget;
+        let cameraOffset = new Vector3(0, 5, 8);
+        let screenShakeAmount = 0;
+        let screenShakeDuration = 0;
+
+        const light = {
+            position: [10, 20, 10],
+            color: [1.0, 0.95, 0.9],
+            ambient: [0.2, 0.2, 0.25],
+            intensity: 1.2
+        };
+
+        const material = {
+            shininess: 30
+        };
+
+        const input = {
+            keys: {},
+            mouseButtons: [false, false, false],
+            mouseDeltaX: 0,
+            mouseDeltaY: 0,
+            mouseLocked: false
+        };
+
+        function updateHealthBar(current, max) {
+            const healthFill = document.getElementById('player-health');
+            healthFill.style.width = `${(current / max) * 100}%`;
+        }
+
+        function updateComboDisplay(count) {
+            const comboCount = document.getElementById('combo-count');
+            const comboText = document.getElementById('combo-text');
+            
+            if (count > 1) {
+                comboCount.textContent = count;
+                comboCount.style.opacity = '1';
+                comboText.style.opacity = '1';
+            } else {
+                comboCount.style.opacity = '0';
+                comboText.style.opacity = '0';
+            }
+        }
+
+        function showActionIndicator(text) {
+            const indicator = document.getElementById('action-indicator');
+            indicator.textContent = text;
+            indicator.style.opacity = '1';
+            setTimeout(() => {
+                indicator.style.opacity = '0';
+            }, 300);
+        }
+
+        function showDamageText(worldPos, damage) {
+            const clipPos = worldToScreen(worldPos);
+            if (clipPos) {
+                const dmgEl = document.createElement('div');
+                dmgEl.className = 'damage-text';
+                dmgEl.textContent = `-${Math.floor(damage)}`;
+                dmgEl.style.left = `${clipPos.x}px`;
+                dmgEl.style.top = `${clipPos.y}px`;
+                document.getElementById('ui-overlay').appendChild(dmgEl);
+                
+                setTimeout(() => dmgEl.remove(), 1000);
+            }
+        }
+
+        function worldToScreen(worldPos) {
+            const aspect = canvas.width / canvas.height;
+            const projection = Matrix4.perspective(Math.PI / 4, aspect, 0.1, 1000);
+            
+            const cameraPos = getCameraPosition();
+            const lookTarget = player.position.add(new Vector3(0, 1, 0));
+            const view = Matrix4.lookAt(cameraPos, lookTarget, new Vector3(0, 1, 0));
+            
+            const clipPos = projection.multiply(view).multiply(Matrix4.translation(worldPos.x, worldPos.y, worldPos.z));
+            const w = clipPos.elements[15];
+            
+            if (w <= 0) return null;
+            
+            const x = (clipPos.elements[12] / w + 1) * 0.5 * canvas.width;
+            const y = (1 - clipPos.elements[13] / w) * 0.5 * canvas.height;
+            
+            return { x, y };
+        }
+
+        function screenShake(amount, duration) {
+            screenShakeAmount = Math.max(screenShakeAmount, amount);
+            screenShakeDuration = Math.max(screenShakeDuration, duration);
+        }
+
+        function gameOver() {
+            currentState = GameState.GAMEOVER;
+            document.getElementById('game-start').style.display = 'block';
+            document.getElementById('game-start').innerHTML = `
+                <h1 style="color: #ff4444;">游戏结束</h1>
+                <p style="margin-bottom: 10px; font-size: 24px;">最终得分: ${score}</p>
+                <p style="margin-bottom: 30px; font-size: 18px;">击败敌人: ${5 - enemies.length}</p>
+                <button id="start-btn">重新开始</button>
+            `;
+            
+            const restartBtn = document.getElementById('start-btn');
+            if (restartBtn) {
+                restartBtn.addEventListener('click', function restartHandler() {
+                    restartBtn.removeEventListener('click', restartHandler);
+                    startGame();
+                });
+            }
+        }
+
+        function getCameraPosition() {
+            const targetPos = player.position.clone();
+            
+            const offsetRotated = new Vector3(
+                cameraOffset.x * Math.cos(player.rotation) + cameraOffset.z * Math.sin(player.rotation),
+                cameraOffset.y,
+                -cameraOffset.x * Math.sin(player.rotation) + cameraOffset.z * Math.cos(player.rotation)
+            );
+            
+            let shakeX = 0, shakeY = 0, shakeZ = 0;
+            if (screenShakeDuration > 0) {
+                shakeX = (Math.random() - 0.5) * screenShakeAmount * 2;
+                shakeY = (Math.random() - 0.5) * screenShakeAmount * 2;
+                shakeZ = (Math.random() - 0.5) * screenShakeAmount * 2;
+                screenShakeDuration -= deltaTime;
+                if (screenShakeDuration <= 0) {
+                    screenShakeAmount = 0;
+                    screenShakeDuration = 0;
+                }
+            }
+            
+            return targetPos.add(offsetRotated).add(new Vector3(shakeX, shakeY, shakeZ));
+        }
+
+        function initScene() {
+            const groundGeo = createPlane(100, 100, 20, 20);
+            groundMesh = new Mesh(groundGeo, [0.3, 0.35, 0.3]);
+            
+            buildings = [];
+            
+            const buildingColors = [
+                [0.5, 0.45, 0.4],
+                [0.4, 0.4, 0.45],
+                [0.45, 0.4, 0.35],
+                [0.55, 0.5, 0.45]
+            ];
+            
+            for (let i = 0; i < 8; i++) {
+                const x = (Math.random() - 0.5) * 60;
+                const z = (Math.random() - 0.5) * 60;
+                const w = 3 + Math.random() * 4;
+                const h = 3 + Math.random() * 6;
+                const d = 3 + Math.random() * 4;
+                const color = buildingColors[Math.floor(Math.random() * buildingColors.length)];
+                
+                if (Math.abs(x) > 8 || Math.abs(z) > 8) {
+                    buildings.push(new Building(x, z, w, h, d, color));
+                }
+            }
+            
+            const lampPostGeo = createCylinder(0.1, 0.1, 4, 8);
+            const lampHeadGeo = createSphere(0.3, 8, 8);
+            
+            for (let i = -20; i <= 20; i += 10) {
+                if (i % 20 === 0) continue;
+                buildings.push({
+                    position: new Vector3(i, 0, -20),
+                    mesh: new Mesh(lampPostGeo, [0.3, 0.3, 0.3]),
+                    headMesh: new Mesh(lampHeadGeo, [1.0, 0.9, 0.6]),
+                    render: function(viewMatrix, projectionMatrix) {
+                        const postModel = Matrix4.translation(this.position.x, 2, this.position.z);
+                        this.mesh.render(postModel, viewMatrix, projectionMatrix, lightingProgram);
+                        
+                        const headModel = Matrix4.translation(this.position.x, 4.2, this.position.z);
+                        this.headMesh.render(headModel, viewMatrix, projectionMatrix, lightingProgram);
+                    }
+                });
+                
+                buildings.push({
+                    position: new Vector3(-20, 0, i),
+                    mesh: new Mesh(lampPostGeo, [0.3, 0.3, 0.3]),
+                    headMesh: new Mesh(lampHeadGeo, [1.0, 0.9, 0.6]),
+                    render: function(viewMatrix, projectionMatrix) {
+                        const postModel = Matrix4.translation(this.position.x, 2, this.position.z);
+                        this.mesh.render(postModel, viewMatrix, projectionMatrix, lightingProgram);
+                        
+                        const headModel = Matrix4.translation(this.position.x, 4.2, this.position.z);
+                        this.headMesh.render(headModel, viewMatrix, projectionMatrix, lightingProgram);
+                    }
+                });
+            }
+        }
+
+        function spawnEnemies() {
+            enemies = [];
+            const spawnPositions = [
+                { x: 5, z: 5 },
+                { x: -5, z: 5 },
+                { x: 5, z: -5 },
+                { x: -5, z: -5 },
+                { x: 10, z: 0 }
+            ];
+            
+            for (const pos of spawnPositions) {
+                enemies.push(new Enemy(pos.x, pos.z));
+            }
+        }
+
+        function startGame() {
+            document.getElementById('game-start').style.display = 'none';
+            
+            player = new Player();
+            player.position = new Vector3(0, 0, 0);
+            
+            score = 0;
+            enemies = [];
+            
+            initScene();
+            spawnEnemies();
+            
+            updateHealthBar(100, 100);
+            updateComboDisplay(0);
+            
+            currentState = GameState.PLAYING;
+        }
+
+        document.addEventListener('keydown', (e) => {
+            input.keys[e.key] = true;
+        });
+
+        document.addEventListener('keyup', (e) => {
+            input.keys[e.key] = false;
+        });
+
+        document.addEventListener('mousedown', (e) => {
+            if (e.button >= 0 && e.button < 3) {
+                input.mouseButtons[e.button] = true;
+            }
+            
+            if (!input.mouseLocked && currentState === GameState.PLAYING) {
+                canvas.requestPointerLock();
+            }
+        });
+
+        document.addEventListener('mouseup', (e) => {
+            if (e.button >= 0 && e.button < 3) {
+                input.mouseButtons[e.button] = false;
+            }
+        });
+
+        document.addEventListener('mousemove', (e) => {
+            if (input.mouseLocked) {
+                input.mouseDeltaX = e.movementX;
+                input.mouseDeltaY = e.movementY;
+            }
+        });
+
+        document.addEventListener('pointerlockchange', () => {
+            input.mouseLocked = document.pointerLockElement === canvas;
+        });
+
+        function renderScene(viewMatrix, projectionMatrix) {
+            const groundModel = Matrix4.translation(0, -0.01, 0);
+            groundMesh.render(groundModel, viewMatrix, projectionMatrix, lightingProgram);
+            
+            for (const building of buildings) {
+                building.render(viewMatrix, projectionMatrix);
+            }
+            
+            for (const enemy of enemies) {
+                enemy.render(viewMatrix, projectionMatrix);
+            }
+            
+            player.render(viewMatrix, projectionMatrix);
+        }
+
+        function update(dt) {
+            if (currentState !== GameState.PLAYING) return;
+            
+            player.update(dt, input);
+            input.mouseDeltaX = 0;
+            input.mouseDeltaY = 0;
+            
+            for (const enemy of enemies) {
+                enemy.update(dt);
+            }
+        }
+
+        function render() {
+            gl.clearColor(0.1, 0.12, 0.15, 1.0);
+            gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+            gl.enable(gl.DEPTH_TEST);
+            gl.enable(gl.CULL_FACE);
+            
+            const aspect = canvas.width / canvas.height;
+            const projection = Matrix4.perspective(Math.PI / 4, aspect, 0.1, 1000);
+            
+            if (currentState === GameState.PLAYING || currentState === GameState.GAMEOVER) {
+                const cameraPos = getCameraPosition();
+                const lookTarget = player.position.add(new Vector3(0, 1, 0));
+                const view = Matrix4.lookAt(cameraPos, lookTarget, new Vector3(0, 1, 0));
+                
+                renderScene(view, projection);
+            }
+        }
+
+        function gameLoop(currentTime) {
+            if (lastTime === 0) {
+                lastTime = currentTime;
+            }
+            
+            deltaTime = (currentTime - lastTime) / 1000;
+            lastTime = currentTime;
+            
+            if (deltaTime > 0.1) {
+                deltaTime = 0.1;
+            }
+            
+            update(deltaTime);
+            render();
+            
+            requestAnimationFrame(gameLoop);
+        }
+
+        document.addEventListener('DOMContentLoaded', function() {
+            console.log('制霸街区游戏加载完成，初始化中...');
+            
+            const startBtn = document.getElementById('start-btn');
+            if (startBtn) {
+                startBtn.addEventListener('click', function startGameHandler() {
+                    startBtn.removeEventListener('click', startGameHandler);
+                    startGame();
+                });
+                console.log('开始按钮事件绑定成功');
+            } else {
+                console.error('未找到开始按钮元素');
+            }
+            
+            requestAnimationFrame(gameLoop);
+            console.log('游戏循环已启动');
+        });
+    </script>
+</body>
+</html>
