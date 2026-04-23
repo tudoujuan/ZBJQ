@@ -1425,7 +1425,14 @@
                 <p style="margin-bottom: 30px; font-size: 18px;">击败敌人: ${5 - enemies.length}</p>
                 <button id="start-btn">重新开始</button>
             `;
-            document.getElementById('start-btn').addEventListener('click', startGame, { once: true });
+            
+            const restartBtn = document.getElementById('start-btn');
+            if (restartBtn) {
+                restartBtn.addEventListener('click', function restartHandler() {
+                    restartBtn.removeEventListener('click', restartHandler);
+                    startGame();
+                });
+            }
         }
 
         function getCameraPosition() {
@@ -1642,7 +1649,23 @@
             requestAnimationFrame(gameLoop);
         }
 
-        requestAnimationFrame(gameLoop);
+        document.addEventListener('DOMContentLoaded', function() {
+            console.log('制霸街区游戏加载完成，初始化中...');
+            
+            const startBtn = document.getElementById('start-btn');
+            if (startBtn) {
+                startBtn.addEventListener('click', function startGameHandler() {
+                    startBtn.removeEventListener('click', startGameHandler);
+                    startGame();
+                });
+                console.log('开始按钮事件绑定成功');
+            } else {
+                console.error('未找到开始按钮元素');
+            }
+            
+            requestAnimationFrame(gameLoop);
+            console.log('游戏循环已启动');
+        });
     </script>
 </body>
 </html>
